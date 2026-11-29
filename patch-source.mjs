@@ -402,6 +402,30 @@ if (!appFix.includes("if (key === 'clear')")) {
   if (!appFix.includes(clearKeyAnchor)) throw new Error('Could not find appendKey() backspace handler.');
   appFix = appFix.replace(clearKeyAnchor, "    if (key === 'clear') {\n      setExpression('');\n      setResult(null);\n      setError('');\n      return;\n    }\n" + clearKeyAnchor);
 }
+
+const solverImportMatch = appFix.match(/import\s*\{([\s\S]*?)\}\s*from\s*['"]\.\/lib\/solver['"];?/);
+if (!solverImportMatch) throw new Error('Could not find the solver import in App.tsx.');
+if (!solverImportMatch[1].includes('parseFreeFallQuestion')) {
+  const nextImport = solverImportMatch[0].replace('}', ', parseFreeFallQuestion}');
+  appFix = appFix.replace(solverImportMatch[0], nextImport);
+}
+appFix = appFix.replace(
+  "    setChatMessages((current) => [...current, {\\n      id: crypto.randomUUID(),\\n      role: 'user',\\n      content: submittedQuestion,\\n    }].slice(-80));",
+  "    const userTurn: AIChatMessage = { id: crypto.randomUUID(), role: 'user', content: submittedQuestion };\\n    setChatMessages((current) => [...current, userTurn].slice(-80));"
+);
+appFix = appFix.replace(
+  "          setChatMessages((current) => [...current, {\\n            id: crypto.randomUUID(),\\n            role: 'assistant',\\n            content: payload.clarificationQuestion || 'Could you clarify what you want to calculate?',\\n          }].slice(-80));",
+  "          const clarificationTurn: AIChatMessage = { id: crypto.randomUUID(), role: 'assistant', content: payload.clarificationQuestion || 'Could you clarify what you want to calculate?' };\\n          setChatMessages((current) => [...current, clarificationTurn].slice(-80));"
+);
+appFix = appFix.replace(
+  "      setChatMessages((current) => [...current, {\\n        id: crypto.randomUUID(),\\n        role: 'assistant',\\n        content: explanation,\\n        result: data,\\n      }].slice(-80));",
+  "      const assistantTurn: AIChatMessage = { id: crypto.randomUUID(), role: 'assistant', content: explanation, result: data };\\n      setChatMessages((current) => [...current, assistantTurn].slice(-80));"
+);
+appFix = appFix.replace(
+  "      setChatMessages((current) => [...current, {\\n        id: crypto.randomUUID(),\\n        role: 'assistant',\\n        content: message,\\n        kind: 'error',\\n      }].slice(-80));",
+  "      const errorTurn: AIChatMessage = { id: crypto.randomUUID(), role: 'assistant', content: message, kind: 'error' };\\n      setChatMessages((current) => [...current, errorTurn].slice(-80));"
+);
+
 await write(appPath, appFix);
 
 // Extend the deterministic maths engine for dropped-object work and energy.
