@@ -95,51 +95,83 @@ appFix = appFix.replace(
 );
 await write(appPath, appFix);
 
-// Equation solver: substitute numeric known values before solving for the
-// one remaining variable (e.g. x+2y=3 with x=5 becomes 5+2y=3).
+// Replace the complete equation solver by bounded source markers. This avoids
+// brittle line slicing around an internal "const equation" statement.
 if (!solver.includes("knownValues?: Record<string, number>;")) {
   solver = solver.replace(
     "  clarificationQuestion: string | null;\n",
     "  clarificationQuestion: string | null;\n  knownValues?: Record<string, number>;\n"
   );
 }
-const equationStart = solver.indexOf("  const equation = ");
-const rootsStart = solver.indexOf("\n\n  let roots: string[];", equationStart);
-if (equationStart < 0 || rootsStart < 0) throw new Error('Equation setup anchor missing.');
-if (!solver.includes("const leftForSolve = substituteKnownValues(left);")) {
-  const setup = [
-    "  const givenValues = Object.entries(parsed.knownValues || {}).filter(([name, value]) =>",
-    "    /^[a-zA-Z]$/.test(name) && name !== variable && typeof value === 'number' && Number.isFinite(value)",
-    "  );",
-    "  const substituteKnownValues = (input: string) => givenValues.reduce(",
-    "    (current, [name, value]) => current.replace(new RegExp('\\\\b' + name + '\\\\b', 'g'), '(' + String(value) + ')'),",
-    "    input",
-    "  );",
-    "  const leftForSolve = substituteKnownValues(left);",
-    "  const rightForSolve = substituteKnownValues(right);",
-    "  const equation = leftForSolve + '=(' + rightForSolve + ')';"
-  ].join("\n");
-  solver = solver.slice(0, equationStart) + setup + solver.slice(rootsStart);
+const equationFunctionStart = solver.indexOf("function calculateEquation(");
+const solveFunctionStart = solver.indexOf("export function solveParsedMath(", equationFunctionStart);
+if (equationFunctionStart < 0 || solveFunctionStart < 0) {
+  throw new Error("Could not locate calculateEquation()/solveParsedMath() function boundaries.");
 }
-const stepsStart = solver.indexOf("  const steps: WorkedStep[] = [");
-const normalizedStart = solver.indexOf("\n\n  const normalizedRoots", stepsStart);
-if (stepsStart < 0 || normalizedStart < 0) throw new Error('Equation steps anchor missing.');
-if (!solver.includes("const givenValueSteps: WorkedStep[]")) {
-  const steps = [
-    "  const givenValueSteps: WorkedStep[] = givenValues.length ? [",
-    "    { title: 'Given values', formula: givenValues.map(([name, value]) => name + ' = ' + value).join(', ') },",
-    "    { title: 'Substitute known values', formula: leftForSolve + ' = ' + rightForSolve },",
-    "  ] : [];",
-    "  const steps: WorkedStep[] = [",
-    "    { title: 'Given equation', formula: left + ' = ' + right },",
-    "    ...givenValueSteps,",
-    "    { title: 'Bring all terms to one side', formula: '(' + leftForSolve + ') - (' + rightForSolve + ') = 0' },",
-    "  ];"
-  ].join("\n");
-  solver = solver.slice(0, stepsStart) + steps + solver.slice(normalizedStart);
-}
-solver = solver.replace("evaluateSafe(left, { [variable]: value })", "evaluateSafe(leftForSolve, { [variable]: value })");
-solver = solver.replace("evaluateSafe(right, { [variable]: value })", "evaluateSafe(rightForSolve, { [variable]: value })");
+const calculateEquationReplacement = [
+  "function calculateEquation(parsed: ParsedMathRequest): CalculationResult {",
+  "  if (!parsed.equationLeft || !parsed.equationRight) throw new Error('Equation ke dono sides chahiye.');",
+  "  const left = assertSafeExpression(parsed.equationLeft);",
+  "  const right = assertSafeExpression(parsed.equationRight);",
+  "  const variable = /^[a-zA-Z]$/.test(parsed.variable) ? parsed.variable : 'x';",
+  "  const givenValues = Object.entries(parsed.knownValues || {}).filter(([name, value]) =>",
+  "    /^[a-zA-Z]$/.test(name) && name !== variable && typeof value === 'number' && Number.isFinite(value)",
+  "  );",
+  "  const substituteKnownValues = (input: string) => givenValues.reduce(",
+  "    (current, [name, value]) => current.replace(new RegExp('\\\\b' + name + '\\\\b', 'g'), '(' + String(value) + ')'),",
+  "    input",
+  "  );",
+  "  const leftForSolve = substituteKnownValues(left);",
+  "  const rightForSolve = substituteKnownValues(right);",
+  "  const equation = leftForSolve + '=(' + rightForSolve + ')';",
+  "  let roots: string[];",
+  "  try {",
+  "    roots = evaluateRoot(nerdamer.solveEquations(equation, variable), variable);",
+  "  } catch {",
+  "    throw new Error('Is equation ko symbolic solver solve nahi kar paaya. Equation aur variable check karo.');",
+  "  }",
+  "  if (!roots.length) throw new Error('Is equation ka solution nahi mila.');",
+  "  const givenValueSteps: WorkedStep[] = givenValues.length ? [",
+  "    { title: 'Given values', formula: givenValues.map(([name, value]) => name + ' = ' + value).join(', ') },",
+  "    { title: 'Substitute known values', formula: leftForSolve + ' = ' + rightForSolve },",
+  "  ] : [];",
+  "  const steps: WorkedStep[] = [",
+  "    { title: 'Given equation', formula: left + ' = ' + right },",
+  "    ...givenValueSteps,",
+  "    { title: 'Bring all terms to one side', formula: '(' + leftForSolve + ') - (' + rightForSolve + ') = 0' },",
+  "  ];",
+  "  const normalizedRoots = roots.map((root) => {",
+  "    try {",
+  "      const value = evaluateSafe(root);",
+  "      return { raw: root, shown: formatValue(value), numeric: typeof value === 'number' ? value : Number.NaN };",
+  "    } catch {",
+  "      return { raw: root, shown: root, numeric: Number.NaN };",
+  "    }",
+  "  });",
+  "  const answers = normalizedRoots.map((item) => item.shown);",
+  "  steps.push({",
+  "    title: 'Solve for the requested variable',",
+  "    formula: variable + ' = ' + answers.join(' or '),",
+  "  });",
+  "  if (normalizedRoots.length === 1 && Number.isFinite(normalizedRoots[0].numeric)) {",
+  "    const value = normalizedRoots[0].numeric;",
+  "    try {",
+  "      const lhs = formatValue(evaluateSafe(leftForSolve, { [variable]: value }));",
+  "      const rhs = formatValue(evaluateSafe(rightForSolve, { [variable]: value }));",
+  "      steps.push({ title: 'Check by substitution', formula: 'LHS = ' + lhs + '   |   RHS = ' + rhs, note: 'Dono sides approximately equal honi chahiye.' });",
+  "    } catch {",
+  "      // Keep the exact root when a numerical check is not available.",
+  "    }",
+  "  }",
+  "  return {",
+  "    title: 'Solve for ' + variable,",
+  "    answer: variable + ' = ' + answers.join(', '),",
+  "    exactAnswer: normalizedRoots.map((item) => item.raw).join(', '),",
+  "    steps,",
+  "  };",
+  "}",
+].join("\n");
+solver = solver.slice(0, equationFunctionStart) + calculateEquationReplacement + "\n\n" + solver.slice(solveFunctionStart);
 await write(solverPath, solver);
 
 // Deterministically read numeric assignments and switch Groq to supported
