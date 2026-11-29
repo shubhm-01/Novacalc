@@ -310,7 +310,7 @@ console.log('Applied NovaCalc equation, input reset, strict AI and PWA fixes.');
 
 // Professional Ask Nova: a persistent multi-turn conversation instead of a
 // single replaceable question/result, plus a deterministic free-fall solver.
-let appFix = await read(appPath);
+appFix = await read(appPath);
 const aiChatHelpers = "const AI_CHAT_KEY = 'novacalc-ai-chat-v1';\ntype AIChatMessage = {\n  id: string;\n  role: 'user' | 'assistant';\n  content: string;\n  result?: CalculationResult;\n  kind?: 'error';\n};\n\nfunction readAIChat(): AIChatMessage[] {\n  try {\n    const stored = JSON.parse(localStorage.getItem(AI_CHAT_KEY) || '[]');\n    if (!Array.isArray(stored)) return [];\n    return stored.filter((message): message is AIChatMessage =>\n      Boolean(message)\n      && typeof message.id === 'string'\n      && (message.role === 'user' || message.role === 'assistant')\n      && typeof message.content === 'string'\n    ).slice(-80);\n  } catch {\n    return [];\n  }\n}\n\n";
 if (!appFix.includes("const AI_CHAT_KEY = 'novacalc-ai-chat-v1';")) {
   appFix = appFix.replace('function readHistory(): HistoryItem[] {', aiChatHelpers + 'function readHistory(): HistoryItem[] {');
