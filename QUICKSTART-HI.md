@@ -56,13 +56,9 @@ Groq key ko GitHub, frontend code ya chat mein mat daalna.
 
 ## 4. App unlock
 
-Pages URL kholo. Login screen par passcode enter karo. Successful login ke baad browser mein Secure, HttpOnly, SameSite=Strict 30-day session cookie set hoti hai.
+Pages URL kholo aur login screen par setup ke waqt diya gaya personal passcode enter karo. Successful login ke baad browser mein Secure, HttpOnly, SameSite=Strict 30-day session cookie set hoti hai.
 
-**Tumhara current NovaCalc app passcode:**
-
-`NC-bGckBisHW<do-not-paste-full-secret-in-repo>`
-
-Passcode ko sirf apne private device par enter karo. Ise GitHub repository mein commit nahi karna.
+Passcode ko sirf apne private device par enter karo. Ise GitHub repository mein kabhi commit mat karna.
 
 ## 5. GitHub repository privacy
 
