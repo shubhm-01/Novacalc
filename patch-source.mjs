@@ -58,3 +58,30 @@ for (const marker of ['const runAI', 'async function runAI', 'function runAI', '
   const index = appSource.indexOf(marker);
   if (index >= 0) console.log('NOVACALC_DIAG_APP ' + marker + '\\n' + appSource.slice(Math.max(0,index-700), Math.min(appSource.length,index+3800)));
 }
+
+
+const diagnosticSnapshot = {};
+for (const file of [
+  'ai-scientific-calculator/src/lib/solver.ts',
+  'ai-scientific-calculator/public/manifest.webmanifest',
+  'ai-scientific-calculator/vite.config.ts',
+  'ai-scientific-calculator/package.json',
+  'ai-scientific-calculator/public/sw.js'
+]) {
+  try { diagnosticSnapshot[file] = await read(file); }
+  catch (error) { diagnosticSnapshot[file] = 'MISSING: ' + String(error); }
+}
+const appSourceForDiagnostics = await read(appPath);
+const appExcerpts = {};
+for (const marker of [
+  'const runAI','async function runAI','function runAI',
+  'const solveQuestion','function solveQuestion','setQuestion(',
+  'solveEquations','virtual:pwa-register','registerSW'
+]) {
+  const index = appSourceForDiagnostics.indexOf(marker);
+  if (index >= 0) appExcerpts[marker] = appSourceForDiagnostics.slice(
+    Math.max(0,index-1000), Math.min(appSourceForDiagnostics.length,index+5500)
+  );
+}
+diagnosticSnapshot['App.tsx excerpts'] = appExcerpts;
+await write('ai-scientific-calculator/public/__diag.json', JSON.stringify(diagnosticSnapshot, null, 2));
