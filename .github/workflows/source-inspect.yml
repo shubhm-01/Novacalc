@@ -1,0 +1,20 @@
+name: Inspect NovaCalc source
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/source-inspect.yml"
+  workflow_dispatch:
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore source archive
+        run: bash ./restore-source.sh
+      - name: Locate AI and math handlers
+        run: |
+          echo "=== RELEVANT FILES ==="
+          find ai-scientific-calculator -maxdepth 5 -type f | sort | head -180
+          echo "=== ERROR / DIFF MATCHES ==="
+          rg -n -C 4 'symbolic solver|\.diff\(|diff\(|GROQ_API_KEY|api/interpret|interpret' ai-scientific-calculator/src ai-scientific-calculator/worker ai-scientific-calculator 2>/dev/null | head -500
