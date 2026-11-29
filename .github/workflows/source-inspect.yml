@@ -28,9 +28,9 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import nerdamer from 'nerdamer';
-          import 'nerdamer/Algebra';
-          import 'nerdamer/Calculus';
-          import 'nerdamer/Solve';
+          import 'nerdamer/Algebra.js';
+          import 'nerdamer/Calculus.js';
+          import 'nerdamer/Solve.js';
           const derivative = nerdamer.diff('x^3+2*x^2-5*x', 'x').toString();
           const roots = nerdamer.solveEquations('x^2-5*x+6=0', ['x']);
           const tRoots = nerdamer.solveEquations('log(20)-log(29)=(7.49*10^(-3)*t)', ['t']);
