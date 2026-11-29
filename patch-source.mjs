@@ -40,3 +40,21 @@ if (!css.includes(marker)) {
   await write(cssPath, css);
 }
 console.log('Patched Nerdamer add-ons and redesigned the Ask AI screen.');
+
+
+const diagnosticFiles = [
+  'ai-scientific-calculator/src/lib/solver.ts',
+  'ai-scientific-calculator/public/manifest.webmanifest',
+  'ai-scientific-calculator/vite.config.ts',
+  'ai-scientific-calculator/package.json',
+  'ai-scientific-calculator/public/sw.js'
+];
+for (const file of diagnosticFiles) {
+  try { console.log('NOVACALC_DIAG_FILE ' + file + '\\n' + (await read(file)).slice(0, 12000)); }
+  catch (error) { console.log('NOVACALC_DIAG_MISSING ' + file + ' ' + String(error)); }
+}
+const appSource = await read(appPath);
+for (const marker of ['const runAI', 'async function runAI', 'function runAI', 'setQuestion(', 'solveEquations', 'serviceWorker', 'registerSW']) {
+  const index = appSource.indexOf(marker);
+  if (index >= 0) console.log('NOVACALC_DIAG_APP ' + marker + '\\n' + appSource.slice(Math.max(0,index-700), Math.min(appSource.length,index+3800)));
+}
