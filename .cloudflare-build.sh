@@ -11,4 +11,5 @@ cp -R ./ai-scientific-calculator/worker ./worker
 
 cd ./ai-scientific-calculator
 npm install --no-audit --no-fund
+node ../verify-solver.mjs
 npm run build

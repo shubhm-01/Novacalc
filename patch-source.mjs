@@ -42,46 +42,234 @@ if (!css.includes(marker)) {
 console.log('Patched Nerdamer add-ons and redesigned the Ask AI screen.');
 
 
-const diagnosticFiles = [
-  'ai-scientific-calculator/src/lib/solver.ts',
-  'ai-scientific-calculator/public/manifest.webmanifest',
-  'ai-scientific-calculator/vite.config.ts',
-  'ai-scientific-calculator/package.json',
-  'ai-scientific-calculator/public/sw.js'
-];
-for (const file of diagnosticFiles) {
-  try { console.log('NOVACALC_DIAG_FILE ' + file + '\\n' + (await read(file)).slice(0, 12000)); }
-  catch (error) { console.log('NOVACALC_DIAG_MISSING ' + file + ' ' + String(error)); }
+// Ask Nova input: preserve the submitted prompt in the conversation and clear
+// the controlled textarea immediately after the user submits it.
+let appFix = await read(appPath);
+const questionStateAnchor = "  const [question, setQuestion] = useState('');";
+if (!appFix.includes("const [lastAskedQuestion, setLastAskedQuestion]")) {
+  if (!appFix.includes(questionStateAnchor)) throw new Error('Question state anchor missing.');
+  appFix = appFix.replace(questionStateAnchor, questionStateAnchor + "\n  const [lastAskedQuestion, setLastAskedQuestion] = useState('');");
 }
-const appSource = await read(appPath);
-for (const marker of ['const runAI', 'async function runAI', 'function runAI', 'setQuestion(', 'solveEquations', 'serviceWorker', 'registerSW']) {
-  const index = appSource.indexOf(marker);
-  if (index >= 0) console.log('NOVACALC_DIAG_APP ' + marker + '\\n' + appSource.slice(Math.max(0,index-700), Math.min(appSource.length,index+3800)));
-}
-
-
-const diagnosticSnapshot = {};
-for (const file of [
-  'ai-scientific-calculator/src/lib/solver.ts',
-  'ai-scientific-calculator/public/manifest.webmanifest',
-  'ai-scientific-calculator/vite.config.ts',
-  'ai-scientific-calculator/package.json',
-  'ai-scientific-calculator/public/sw.js'
-]) {
-  try { diagnosticSnapshot[file] = await read(file); }
-  catch (error) { diagnosticSnapshot[file] = 'MISSING: ' + String(error); }
-}
-const appSourceForDiagnostics = await read(appPath);
-const appExcerpts = {};
-for (const marker of [
-  'const runAI','async function runAI','function runAI',
-  'const solveQuestion','function solveQuestion','setQuestion(',
-  'solveEquations','virtual:pwa-register','registerSW'
-]) {
-  const index = appSourceForDiagnostics.indexOf(marker);
-  if (index >= 0) appExcerpts[marker] = appSourceForDiagnostics.slice(
-    Math.max(0,index-1000), Math.min(appSourceForDiagnostics.length,index+5500)
+const runAiStart = appFix.indexOf("  async function runAI() {");
+const runAiEnd = appFix.indexOf("  function runAdvanced()", runAiStart);
+if (runAiStart < 0 || runAiEnd < 0) throw new Error('Could not locate runAI().');
+let runAiBlock = appFix.slice(runAiStart, runAiEnd);
+if (!runAiBlock.includes("const submittedQuestion = question.trim();")) {
+  runAiBlock = runAiBlock.replace(
+    "    if (!question.trim() || aiLoading) return;\n",
+    "    if (!question.trim() || aiLoading) return;\n    const submittedQuestion = question.trim();\n    setLastAskedQuestion(submittedQuestion);\n    setQuestion('');\n"
   );
 }
-diagnosticSnapshot['App.tsx excerpts'] = appExcerpts;
-await write('ai-scientific-calculator/public/__diag.json', JSON.stringify(diagnosticSnapshot, null, 2));
+runAiBlock = runAiBlock.replace("JSON.stringify({ prompt: question.trim() })", "JSON.stringify({ prompt: submittedQuestion })");
+runAiBlock = runAiBlock.replace("updateResult(data, 'ai', question.trim());", "updateResult(data, 'ai', submittedQuestion);");
+appFix = appFix.slice(0, runAiStart) + runAiBlock + appFix.slice(runAiEnd);
+const oldBubble = [
+  "                  {question.trim() && (",
+  "                    <div className=\"chat-user-bubble\">",
+  "                      <span>YOU</span>",
+  "                      <p>{question}</p>",
+  "                    </div>",
+  "                  )}"
+].join("\n");
+const newBubble = [
+  "                  {lastAskedQuestion.trim() && (",
+  "                    <div className=\"chat-user-bubble\">",
+  "                      <span>YOU</span>",
+  "                      <p>{lastAskedQuestion}</p>",
+  "                    </div>",
+  "                  )}"
+].join("\n");
+if (appFix.includes(oldBubble)) appFix = appFix.replace(oldBubble, newBubble);
+else if (!appFix.includes("<p>{lastAskedQuestion}</p>")) throw new Error('Question bubble anchor missing.');
+appFix = appFix.replace(
+  "setQuestion(''); setResult(null); setError('');",
+  "setQuestion(''); setLastAskedQuestion(''); setResult(null); setError('');"
+);
+appFix = appFix.replace(
+  "onClick={() => { setQuestion(suggestion.prompt); setError(''); questionRef.current?.focus(); }}",
+  "onClick={() => { setLastAskedQuestion(''); setQuestion(suggestion.prompt); setError(''); questionRef.current?.focus(); }}"
+);
+appFix = appFix.replace(
+  "if (item.source === 'ai') setQuestion(item.question);",
+  "if (item.source === 'ai') { setQuestion(item.question); setLastAskedQuestion(''); }"
+);
+await write(appPath, appFix);
+
+// Equation solver: substitute numeric known values before solving for the
+// one remaining variable (e.g. x+2y=3 with x=5 becomes 5+2y=3).
+if (!solver.includes("knownValues?: Record<string, number>;")) {
+  solver = solver.replace(
+    "  clarificationQuestion: string | null;\n",
+    "  clarificationQuestion: string | null;\n  knownValues?: Record<string, number>;\n"
+  );
+}
+const equationStart = solver.indexOf("  const equation = ");
+const rootsStart = solver.indexOf("\n\n  let roots: string[];", equationStart);
+if (equationStart < 0 || rootsStart < 0) throw new Error('Equation setup anchor missing.');
+if (!solver.includes("const leftForSolve = substituteKnownValues(left);")) {
+  const setup = [
+    "  const givenValues = Object.entries(parsed.knownValues || {}).filter(([name, value]) =>",
+    "    /^[a-zA-Z]$/.test(name) && name !== variable && typeof value === 'number' && Number.isFinite(value)",
+    "  );",
+    "  const substituteKnownValues = (input: string) => givenValues.reduce(",
+    "    (current, [name, value]) => current.replace(new RegExp('\\\\b' + name + '\\\\b', 'g'), '(' + String(value) + ')'),",
+    "    input",
+    "  );",
+    "  const leftForSolve = substituteKnownValues(left);",
+    "  const rightForSolve = substituteKnownValues(right);",
+    "  const equation = leftForSolve + '=(' + rightForSolve + ')';"
+  ].join("\n");
+  solver = solver.slice(0, equationStart) + setup + solver.slice(rootsStart);
+}
+const stepsStart = solver.indexOf("  const steps: WorkedStep[] = [");
+const normalizedStart = solver.indexOf("\n\n  const normalizedRoots", stepsStart);
+if (stepsStart < 0 || normalizedStart < 0) throw new Error('Equation steps anchor missing.');
+if (!solver.includes("const givenValueSteps: WorkedStep[]")) {
+  const steps = [
+    "  const givenValueSteps: WorkedStep[] = givenValues.length ? [",
+    "    { title: 'Given values', formula: givenValues.map(([name, value]) => name + ' = ' + value).join(', ') },",
+    "    { title: 'Substitute known values', formula: leftForSolve + ' = ' + rightForSolve },",
+    "  ] : [];",
+    "  const steps: WorkedStep[] = [",
+    "    { title: 'Given equation', formula: left + ' = ' + right },",
+    "    ...givenValueSteps,",
+    "    { title: 'Bring all terms to one side', formula: '(' + leftForSolve + ') - (' + rightForSolve + ') = 0' },",
+    "  ];"
+  ].join("\n");
+  solver = solver.slice(0, stepsStart) + steps + solver.slice(normalizedStart);
+}
+solver = solver.replace("evaluateSafe(left, { [variable]: value })", "evaluateSafe(leftForSolve, { [variable]: value })");
+solver = solver.replace("evaluateSafe(right, { [variable]: value })", "evaluateSafe(rightForSolve, { [variable]: value })");
+await write(solverPath, solver);
+
+// Deterministically read numeric assignments and switch Groq to supported
+// strict JSON Schema mode for GPT-OSS 20B.
+const workerPath = 'ai-scientific-calculator/worker/index.ts';
+let worker = await read(workerPath);
+if (!worker.includes("knownValues: Record<string, number>;")) {
+  worker = worker.replace(
+    "  clarificationQuestion: string | null;\n",
+    "  clarificationQuestion: string | null;\n  knownValues: Record<string, number>;\n"
+  );
+}
+if (!worker.includes("knownValues: {},"))
+  worker = worker.replace("    clarificationQuestion,\n  };", "    clarificationQuestion,\n    knownValues: {},\n  };");
+const extractionHelper = [
+  "function extractKnownValues(prompt: string): Record<string, number> {",
+  "  const values: Record<string, number> = {};",
+  "  const assignment = /(?:^|[^a-zA-Z0-9_])([a-z])\\s*=\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?)(?![a-zA-Z0-9_.])/gi;",
+  "  let match: RegExpExecArray | null;",
+  "  while ((match = assignment.exec(prompt)) !== null) {",
+  "    const value = Number(match[2]);",
+  "    if (Number.isFinite(value)) values[match[1].toLowerCase()] = value;",
+  "  }",
+  "  return values;",
+  "}",
+  ""
+].join("\n");
+if (!worker.includes("function extractKnownValues(")) {
+  const exportIndex = worker.indexOf("\nexport default {");
+  if (exportIndex < 0) throw new Error("Worker insertion point missing.");
+  worker = worker.slice(0, exportIndex) + "\n" + extractionHelper + worker.slice(exportIndex);
+}
+worker = worker.replace(
+  '- For a request to find a variable from an equation, use intent "solve", populate equationLeft and equationRight, and put the requested variable in variable. Set expression to null.',
+  '- For a request to find a variable from an equation, use intent "solve", populate equationLeft and equationRight, and put the requested variable in variable. Set expression to null.\n- If the user gives a main equation plus a separate numeric assignment, e.g. "x + 2y = 3, x = 5", return only the main equation in equationLeft/equationRight and solve for the remaining variable (y). A separate assignment is a given value, not another equation.'
+);
+const strictFormat = [
+  "            response_format: {",
+  "              type: 'json_schema',",
+  "              json_schema: {",
+  "                name: 'novacalc_math_request',",
+  "                strict: true,",
+  "                schema: {",
+  "                  type: 'object',",
+  "                  properties: {",
+  "                    intent: { type: 'string', enum: ['evaluate', 'solve', 'differentiate', 'integrate'] },",
+  "                    expression: { anyOf: [{ type: 'string' }, { type: 'null' }] },",
+  "                    equationLeft: { anyOf: [{ type: 'string' }, { type: 'null' }] },",
+  "                    equationRight: { anyOf: [{ type: 'string' }, { type: 'null' }] },",
+  "                    variable: { type: 'string' },",
+  "                    explanation: { type: 'string' },",
+  "                    clarificationQuestion: { anyOf: [{ type: 'string' }, { type: 'null' }] }",
+  "                  },",
+  "                  required: ['intent', 'expression', 'equationLeft', 'equationRight', 'variable', 'explanation', 'clarificationQuestion'],",
+  "                  additionalProperties: false",
+  "                }",
+  "              }",
+  "            },",
+  "            reasoning_effort: 'low',",
+  "            max_completion_tokens: 1000,"
+].join("\n");
+const oldFormat = "            response_format: { type: 'json_object' },\n            max_completion_tokens: 500,";
+if (worker.includes(oldFormat)) worker = worker.replace(oldFormat, strictFormat);
+else if (!worker.includes("type: 'json_schema'")) throw new Error('Groq response format anchor missing.');
+const oldParsedReturn = [
+  "        const parsed = cleanParsed(decoded);",
+  "        if (!parsed) return json({ error: 'AI returned an unsupported maths request. Please rephrase it.' }, 422);",
+  "        return json(parsed);"
+].join("\n");
+const newParsedReturn = [
+  "        const parsed = cleanParsed(decoded);",
+  "        if (!parsed) return json({ error: 'AI returned an unsupported maths request. Please rephrase it.' }, 422);",
+  "        const knownValues = extractKnownValues(prompt);",
+  "        parsed.knownValues = knownValues;",
+  "        if (parsed.intent === 'solve' && parsed.equationLeft && parsed.equationRight) {",
+  "          const symbolsText = (parsed.equationLeft + ' ' + parsed.equationRight).replace(/\\b(?:log10|log|sqrt|sin|cos|tan|asin|acos|atan|abs|exp|factorial)\\b/gi, ' ');",
+  "          const symbols = Array.from(new Set(Array.from(symbolsText.matchAll(/(?<![A-Za-z])([a-z])(?![A-Za-z])/gi), (item) => item[1].toLowerCase())));",
+  "          const unknownSymbols = symbols.filter((name) => name !== 'e' && name !== 'i' && !(name in knownValues));",
+  "          if (unknownSymbols.length === 1) parsed.variable = unknownSymbols[0];",
+  "        }",
+  "        return json(parsed);"
+].join("\n");
+if (worker.includes(oldParsedReturn)) worker = worker.replace(oldParsedReturn, newParsedReturn);
+else if (!worker.includes("parsed.knownValues = knownValues;")) throw new Error('Worker parsed-response anchor missing.');
+await write(workerPath, worker);
+
+// Expose only PWA assets while keeping the calculator behind the passcode gate.
+const manifestPath = 'ai-scientific-calculator/public/manifest.webmanifest';
+const manifest = JSON.parse(await read(manifestPath));
+manifest.id = '/';
+manifest.prefer_related_applications = false;
+manifest.icons = (manifest.icons || []).map((icon) => ({ ...icon, purpose: 'any' }));
+await write(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+const sw = [
+  "const CACHE_NAME = 'novacalc-shell-v2';",
+  "const APP_SHELL = ['/offline.html', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];",
+  "",
+  "self.addEventListener('install', (event) => {",
+  "  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));",
+  "});",
+  "",
+  "self.addEventListener('activate', (event) => {",
+  "  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))).then(() => self.clients.claim()));",
+  "});",
+  "",
+  "self.addEventListener('fetch', (event) => {",
+  "  const request = event.request;",
+  "  const url = new URL(request.url);",
+  "  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;",
+  "  if (request.mode === 'navigate') {",
+  "    event.respondWith(fetch(request).catch(() => caches.match('/offline.html').then((cached) => cached || new Response('Offline', { status: 503 }))));",
+  "    return;",
+  "  }",
+  "  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {",
+  "    event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {",
+  "      if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));",
+  "      return response;",
+  "    })));",
+  "  }",
+  "});"
+].join('\n') + '\n';
+await write('ai-scientific-calculator/public/sw.js', sw);
+await write('ai-scientific-calculator/public/offline.html', [
+  '<!doctype html>',
+  '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090b11"><title>NovaCalc · Offline</title>',
+  '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#090b11;color:#f3f4fa;font:16px system-ui;padding:24px;box-sizing:border-box}main{max-width:360px;text-align:center;padding:28px;border:1px solid #293047;border-radius:24px;background:#121725}p{color:#9aa6bc;line-height:1.6}</style></head>',
+  '<body><main><h1>NovaCalc</h1><p>You are offline right now. Reconnect to the internet to use your calculator and AI assistant.</p></main></body></html>'
+].join('\n') + '\n');
+const mainPath = 'ai-scientific-calculator/src/main.tsx';
+let main = await read(mainPath);
+main = main.replace("navigator.serviceWorker.register('/sw.js')", "navigator.serviceWorker.register('/sw.js', { scope: '/' })");
+await write(mainPath, main);
+console.log('Applied NovaCalc equation, input reset, strict AI and PWA fixes.');

@@ -78,8 +78,11 @@ function readCookie(request: Request, name: string): string {
 export const onRequest = async ({ request, env, next }: PagesContext): Promise<Response> => {
   const url = new URL(request.url);
 
-  // Temporary source diagnostics endpoint for this deployment only.
-  if (url.pathname === "/__diag.json") return next();
+  const isPublicPwaAsset = url.pathname === '/manifest.webmanifest'
+    || url.pathname === '/sw.js'
+    || url.pathname === '/offline.html'
+    || url.pathname.startsWith('/icons/');
+  if (isPublicPwaAsset) return next();
 
   if (!env.APP_PASSCODE) {
     return new Response("NovaCalc is locked until APP_PASSCODE is configured in Cloudflare Pages secrets.", {
