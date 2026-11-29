@@ -4,6 +4,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const appRoot = fileURLToPath(new URL('./ai-scientific-calculator/', import.meta.url));
 const { build } = await import(pathToFileURL(appRoot + '/node_modules/esbuild/lib/main.js').href);
+const solverSource = await readFile(appRoot + '/src/lib/solver.ts', 'utf8');
+const calculateIndex = solverSource.indexOf('function calculateEquation');
+const solveIndex = solverSource.indexOf('export function solveParsedMath');
+console.log('SOLVER_FUNCTION_BOUNDARIES', { calculateIndex, solveIndex, hasCalculate: calculateIndex >= 0 });
+console.log('SOLVER_FUNCTION_EXCERPT', solverSource.slice(Math.max(0, calculateIndex - 160), Math.min(solverSource.length, solveIndex + 260)).replace(/\\n/g, '\\n'));
 const bundledSolver = '/tmp/novacalc-solver-verification.mjs';
 await build({
   entryPoints: [appRoot + '/src/lib/solver.ts'],
