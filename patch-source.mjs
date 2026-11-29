@@ -445,6 +445,7 @@ appFix = appFix.replace(
   "const errorTurn: AIChatMessage = { id: crypto.randomUUID(), role: 'assistant', content: message, kind: 'error' };\n      setChatMessages((current) => [...current, errorTurn].slice(-80));"
 );
 
+console.log('NOVACALC_APP_IMPORTS\n' + appFix.split('\n').slice(0, 26).join('\n'));
 await write(appPath, appFix);
 
 // Extend the deterministic maths engine for dropped-object work and energy.
