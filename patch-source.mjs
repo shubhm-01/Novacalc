@@ -403,13 +403,10 @@ if (!appFix.includes("if (key === 'clear')")) {
   appFix = appFix.replace(clearKeyAnchor, "    if (key === 'clear') {\n      setExpression('');\n      setResult(null);\n      setError('');\n      return;\n    }\n" + clearKeyAnchor);
 }
 
-appFix = appFix.replace(/(import\s*\{[^}]*?),\s*parseFreeFallQuestion(\s*\}\s*from\s*['"]react['"];?)/, '$1$2');
-const solverImportMatch = appFix.match(/^import\s*\{([^}]*)\}\s*from\s*['"]\.\/lib\/solver['"];?/m);
+const solverImportMatch = appFix.match(/^import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]\\.\\/lib\\/solver['\"];?/m);
 if (!solverImportMatch) throw new Error('Could not find the solver import in App.tsx.');
 if (!solverImportMatch[1].includes('parseFreeFallQuestion')) {
-  const solverImportClose = solverImportMatch[0].lastIndexOf('}');
-  const nextImport = solverImportMatch[0].slice(0, solverImportClose) + '  parseFreeFallQuestion,\\n' + solverImportMatch[0].slice(solverImportClose);
-  appFix = appFix.replace(solverImportMatch[0], nextImport);
+  appFix = appFix.replace('type CalculationResult, type ParsedMathRequest, type WorkedStep,', 'type CalculationResult, type ParsedMathRequest, type WorkedStep, parseFreeFallQuestion,');
 }
 appFix = appFix.replace(
   "    setChatMessages((current) => [...current, {\\n      id: crypto.randomUUID(),\\n      role: 'user',\\n      content: submittedQuestion,\\n    }].slice(-80));",
