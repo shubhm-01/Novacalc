@@ -426,6 +426,24 @@ appFix = appFix.replace(
   "      const errorTurn: AIChatMessage = { id: crypto.randomUUID(), role: 'assistant', content: message, kind: 'error' };\\n      setChatMessages((current) => [...current, errorTurn].slice(-80));"
 );
 
+
+appFix = appFix.replace(
+  /setChatMessages\(\(current\)\s*=>\s*\[\.\.\.current,\s*\{\s*id:\s*crypto\.randomUUID\(\),\s*role:\s*'user',\s*content:\s*submittedQuestion,\s*\}\]\.slice\(-80\)\);/,
+  "const userTurn: AIChatMessage = { id: crypto.randomUUID(), role: 'user', content: submittedQuestion };\n    setChatMessages((current) => [...current, userTurn].slice(-80));"
+);
+appFix = appFix.replace(
+  /setChatMessages\(\(current\)\s*=>\s*\[\.\.\.current,\s*\{\s*id:\s*crypto\.randomUUID\(\),\s*role:\s*'assistant',\s*content:\s*payload\.clarificationQuestion\s*\|\|\s*'Could you clarify what you want to calculate\?',\s*\}\]\.slice\(-80\)\);/,
+  "const clarificationTurn: AIChatMessage = { id: crypto.randomUUID(), role: 'assistant', content: payload.clarificationQuestion || 'Could you clarify what you want to calculate?' };\n          setChatMessages((current) => [...current, clarificationTurn].slice(-80));"
+);
+appFix = appFix.replace(
+  /setChatMessages\(\(current\)\s*=>\s*\[\.\.\.current,\s*\{\s*id:\s*crypto\.randomUUID\(\),\s*role:\s*'assistant',\s*content:\s*explanation,\s*result:\s*data,\s*\}\]\.slice\(-80\)\);/,
+  "const assistantTurn: AIChatMessage = { id: crypto.randomUUID(), role: 'assistant', content: explanation, result: data };\n      setChatMessages((current) => [...current, assistantTurn].slice(-80));"
+);
+appFix = appFix.replace(
+  /setChatMessages\(\(current\)\s*=>\s*\[\.\.\.current,\s*\{\s*id:\s*crypto\.randomUUID\(\),\s*role:\s*'assistant',\s*content:\s*message,\s*kind:\s*'error',\s*\}\]\.slice\(-80\)\);/,
+  "const errorTurn: AIChatMessage = { id: crypto.randomUUID(), role: 'assistant', content: message, kind: 'error' };\n      setChatMessages((current) => [...current, errorTurn].slice(-80));"
+);
+
 await write(appPath, appFix);
 
 // Extend the deterministic maths engine for dropped-object work and energy.
