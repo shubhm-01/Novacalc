@@ -407,7 +407,7 @@ appFix = appFix.replace(/(import\s*\{[^}]*?),\s*parseFreeFallQuestion(\s*\}\s*fr
 const solverImportMatch = appFix.match(/^import\s*\{([^}]*)\}\s*from\s*['"]\.\/lib\/solver['"];?/m);
 if (!solverImportMatch) throw new Error('Could not find the solver import in App.tsx.');
 if (!solverImportMatch[1].includes('parseFreeFallQuestion')) {
-  const nextImport = solverImportMatch[0].replace('}', ', parseFreeFallQuestion}');
+  const nextImport = solverImportMatch[0].replace(/\\}\\s*from/, '  parseFreeFallQuestion,\\n} from');
   appFix = appFix.replace(solverImportMatch[0], nextImport);
 }
 appFix = appFix.replace(
