@@ -4,7 +4,7 @@ Mobile-first, dark-mode scientific calculator with natural-language AI input, vo
 
 ## Restore the source code
 
-The source archive is split into seven Base64 text files to fit GitHub's file upload limits. Clone this repository, then run one command:
+The source archive is split into Base64 text files to fit GitHub's file upload limits. Clone this repository, then run one command:
 
 - Linux/macOS: `bash restore-source.sh`
 - Windows PowerShell: `powershell -ExecutionPolicy Bypass -File .\\restore-source.ps1`
@@ -25,38 +25,39 @@ npm install
 npm run dev:all
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173. Local development uses the Worker API passcode check; the site-wide login page is enabled on the deployed Pages site.
 
 Groq API key: https://console.groq.com/keys
 
-## Cloudflare Pages deployment
+## Live Cloudflare Pages deployment
 
-This repository includes `.cloudflare-build.sh` which restores the source archive, copies the Pages Functions adapters into the Pages project root and builds the Vite app.
+The Pages project is already created and linked to this repository:
 
-Configure a Cloudflare Pages project with:
+- Project: `novacalc`
+- URL: https://novacalc-3iu.pages.dev
+- Git repository: `shubhm-01/Novacalc`
+- Production branch: `main`
+- Root: `/`
+- Build command: `bash .cloudflare-build.sh`
+- Build output directory: `ai-scientific-calculator/dist`
 
-| Setting | Value |
-|---|---|
-| Git repository | `shubhm-01/Novacalc` |
-| Production branch | `main` |
-| Framework preset | None |
-| Root directory | `/` |
-| Build command | `bash .cloudflare-build.sh` |
-| Build output directory | `ai-scientific-calculator/dist` |
+The build script restores the source archive, copies the shared Worker module and builds the Vite app. The repository's root `functions/` directory contains a Pages middleware login gate and the API adapters.
 
-In Cloudflare Pages → Settings → Environment variables, add these in **Production** (and Preview only if needed):
+## Cloudflare environment variables
 
-- `GROQ_API_KEY`: Secret — your Groq API key.
-- `APP_PASSCODE`: Secret — a private passcode you choose.
-- `GROQ_MODEL`: Plain text — `openai/gpt-oss-20b`.
+In Cloudflare Pages → NovaCalc → Settings → Environment variables, add/check these in **Production**:
 
-Never put API keys in GitHub source files or share them in chat.
+- `APP_PASSCODE`: Secret — already configured. It unlocks the whole deployed website and the AI API.
+- `GROQ_API_KEY`: Secret — add your own key from https://console.groq.com/keys. AI remains unavailable until this is set.
+- `GROQ_MODEL`: Plain text — `openai/gpt-oss-20b` (already configured).
+
+Never put API keys in GitHub source files, Vite `VITE_*` variables or chat messages.
 
 ## Personal-use privacy
 
-The repository currently needs to be changed to **Private** in GitHub Settings → General → Danger Zone → Change repository visibility. A public repository exposes its source files.
+The deployed Pages site is protected by a passcode login. After successful login, the middleware sets a 30-day Secure, HttpOnly, SameSite=Strict cookie. The same middleware protects the static app and API routes.
 
-The Pages URL is also public by default. The app passcode protects the AI API route, not the static website assets. For full website privacy, protect a domain you control with Cloudflare Access.
+**The GitHub repository is currently Public.** Change it to Private in GitHub → Settings → General → Danger Zone → Change repository visibility → Private to hide the source files. The Pages hostname remains internet-reachable but shows the login gate.
 
 ## Included features
 
