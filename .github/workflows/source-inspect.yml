@@ -6,15 +6,34 @@ on:
       - ".github/workflows/source-inspect.yml"
   workflow_dispatch:
 jobs:
-  inspect:
+  inspect-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Restore source archive
-        run: bash ./restore-source.sh
-      - name: Print source implementation
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Restore source and apply patches
         run: |
-          for f in src/App.tsx src/lib/solver.ts src/styles.css worker/index.ts functions/api/interpret.ts package.json; do
-            echo "===== $f ====="
-            sed -n '1,900p' "ai-scientific-calculator/$f"
-          done
+          bash ./restore-source.sh
+          node ./patch-source.mjs
+      - name: Install dependencies
+        working-directory: ai-scientific-calculator
+        run: npm install --no-audit --no-fund
+      - name: Build production app
+        working-directory: ai-scientific-calculator
+        run: npm run build
+      - name: Verify symbolic math modules
+        working-directory: ai-scientific-calculator
+        run: |
+          node --input-type=module <<'NODE'
+          import nerdamer from 'nerdamer';
+          import 'nerdamer/Algebra';
+          import 'nerdamer/Calculus';
+          import 'nerdamer/Solve';
+          const derivative = nerdamer.diff('x^3+2*x^2-5*x', 'x').toString();
+          const roots = nerdamer.solveEquations('x^2-5*x+6=0', ['x']);
+          const tRoots = nerdamer.solveEquations('log(20)-log(29)=(7.49*10^(-3)*t)', ['t']);
+          console.log(JSON.stringify({ derivative, roots, tRoots }));
+          if (!derivative || !roots || !tRoots) process.exit(1);
+          NODE
