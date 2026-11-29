@@ -407,7 +407,8 @@ appFix = appFix.replace(/(import\s*\{[^}]*?),\s*parseFreeFallQuestion(\s*\}\s*fr
 const solverImportMatch = appFix.match(/^import\s*\{([^}]*)\}\s*from\s*['"]\.\/lib\/solver['"];?/m);
 if (!solverImportMatch) throw new Error('Could not find the solver import in App.tsx.');
 if (!solverImportMatch[1].includes('parseFreeFallQuestion')) {
-  const nextImport = solverImportMatch[0].replace(/\\}\\s*from/, '  parseFreeFallQuestion,\\n} from');
+  const solverImportClose = solverImportMatch[0].lastIndexOf('}');
+  const nextImport = solverImportMatch[0].slice(0, solverImportClose) + '  parseFreeFallQuestion,\\n' + solverImportMatch[0].slice(solverImportClose);
   appFix = appFix.replace(solverImportMatch[0], nextImport);
 }
 appFix = appFix.replace(
@@ -445,7 +446,6 @@ appFix = appFix.replace(
   "const errorTurn: AIChatMessage = { id: crypto.randomUUID(), role: 'assistant', content: message, kind: 'error' };\n      setChatMessages((current) => [...current, errorTurn].slice(-80));"
 );
 
-console.log('NOVACALC_APP_IMPORTS\n' + appFix.split('\n').slice(0, 26).join('\n'));
 await write(appPath, appFix);
 
 // Extend the deterministic maths engine for dropped-object work and energy.
