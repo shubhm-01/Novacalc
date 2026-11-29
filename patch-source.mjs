@@ -24,6 +24,15 @@ if (!solver.includes("nerdamer/Calculus")) {
   await write(solverPath, solver);
 }
 
+const arrayVariableCall = 'nerdamer.solveEquations(equation, [variable])';
+const stringVariableCall = 'nerdamer.solveEquations(equation, variable)';
+if (solver.includes(arrayVariableCall)) {
+  solver = solver.replace(arrayVariableCall, stringVariableCall);
+  await write(solverPath, solver);
+} else if (!solver.includes(stringVariableCall)) {
+  throw new Error('Could not locate Nerdamer solveEquations call in solver.ts.');
+}
+
 let css = await read(cssPath);
 const marker = '/* NovaCalc clean conversational Ask AI layout */';
 if (!css.includes(marker)) {
