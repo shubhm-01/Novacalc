@@ -32,8 +32,10 @@ jobs:
           import 'nerdamer/Calculus.js';
           import 'nerdamer/Solve.js';
           const derivative = nerdamer.diff('x^3+2*x^2-5*x', 'x').toString();
-          const roots = nerdamer.solveEquations('x^2-5*x+6=0', ['x']);
-          const tRoots = nerdamer.solveEquations('log(20)-log(29)=(7.49*10^(-3)*t)', ['t']);
-          console.log(JSON.stringify({ derivative, roots, tRoots }));
-          if (!derivative || !roots || !tRoots) process.exit(1);
+          const rootsByString = nerdamer.solveEquations('x^2-5*x+6=0', 'x');
+          const rootsByArray = nerdamer.solveEquations('x^2-5*x+6=0', ['x']);
+          const tByString = nerdamer.solveEquations('log(20)-log(29)=(7.49*10^(-3)*t)', 't');
+          const tByArray = nerdamer.solveEquations('log(20)-log(29)=(7.49*10^(-3)*t)', ['t']);
+          console.log(JSON.stringify({ derivative, rootsByString, rootsByArray, tByString, tByArray }));
+          if (!derivative || (!rootsByString?.length && !rootsByArray?.length) || (!tByString?.length && !tByArray?.length)) process.exit(1);
           NODE
