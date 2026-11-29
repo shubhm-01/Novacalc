@@ -403,10 +403,14 @@ if (!appFix.includes("if (key === 'clear')")) {
   appFix = appFix.replace(clearKeyAnchor, "    if (key === 'clear') {\n      setExpression('');\n      setResult(null);\n      setError('');\n      return;\n    }\n" + clearKeyAnchor);
 }
 
-const solverImportMatch = appFix.match(/^import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]\\.\\/lib\\/solver['\"];?/m);
-if (!solverImportMatch) throw new Error('Could not find the solver import in App.tsx.');
-if (!solverImportMatch[1].includes('parseFreeFallQuestion')) {
-  appFix = appFix.replace('type CalculationResult, type ParsedMathRequest, type WorkedStep,', 'type CalculationResult, type ParsedMathRequest, type WorkedStep, parseFreeFallQuestion,');
+const solverImportStart = appFix.indexOf("import {", appFix.indexOf("} from 'lucide-react';"));
+const solverImportEnd = appFix.indexOf("} from './lib/solver';", solverImportStart);
+if (solverImportStart < 0 || solverImportEnd < 0) throw new Error('Could not find the solver import in App.tsx.');
+const solverImport = appFix.slice(solverImportStart, solverImportEnd);
+const parserImportAnchor = 'type CalculationResult, type ParsedMathRequest, type WorkedStep,';
+if (!solverImport.includes('parseFreeFallQuestion')) {
+  if (!solverImport.includes(parserImportAnchor)) throw new Error('Could not find the solver import names in App.tsx.');
+  appFix = appFix.replace(parserImportAnchor, parserImportAnchor + ' parseFreeFallQuestion,');
 }
 appFix = appFix.replace(
   "    setChatMessages((current) => [...current, {\\n      id: crypto.randomUUID(),\\n      role: 'user',\\n      content: submittedQuestion,\\n    }].slice(-80));",
