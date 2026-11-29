@@ -2,9 +2,10 @@
 
 ## 1. Source code restore
 
-Repository mein source bundle 7 text parts mein stored hai. Clone/download ke baad:
+Repository mein source bundle Base64 ke chhote parts mein stored hai. Clone/download ke baad:
+
 - Linux/macOS: `bash restore-source.sh`
-- Windows PowerShell: `powershell -ExecutionPolicy Bypass -File .\restore-source.ps1`
+- Windows PowerShell: `powershell -ExecutionPolicy Bypass -File .\\restore-source.ps1`
 
 Isse `ai-scientific-calculator/` folder banega.
 
@@ -35,24 +36,45 @@ npm run dev:all
 
 App: http://localhost:5173
 
-## 3. Cloudflare Pages
+## 3. Live Cloudflare Pages
 
-Project build script repository root mein `.cloudflare-build.sh` hai. Pages project settings:
-- Framework preset: None
-- Root directory: `/`
+Tumhara Pages project already create aur GitHub se link hai:
+
+- URL: https://novacalc-3iu.pages.dev
+- Project: `novacalc`
+- Branch: `main`
 - Build command: `bash .cloudflare-build.sh`
-- Build output directory: `ai-scientific-calculator/dist`
-- Production branch: `main`
+- Output directory: `ai-scientific-calculator/dist`
 
-Pages Functions API adapters root par build ke dauran copy hote hain.
+Cloudflare Pages → NovaCalc → Settings → Environment variables → Production:
 
-Cloudflare Pages → NovaCalc → Settings → Environment variables mein **Production** aur **Preview** dono environments ke liye:
-- `GROQ_API_KEY`: Secret (apni Groq API key)
-- `APP_PASSCODE`: Secret (apna personal passcode)
-- `GROQ_MODEL`: Plain text `openai/gpt-oss-20b`
+- `APP_PASSCODE`: Secret — pehle se set hai; isi se website unlock hogi.
+- `GROQ_API_KEY`: Secret — apni Groq key add karo. Iske bina AI feature kaam nahi karega.
+- `GROQ_MODEL`: Plain text `openai/gpt-oss-20b` — pehle se configured hai.
 
-Secrets ko GitHub source files mein kabhi mat daalna. Groq key ko chat mein share karne ki zaroorat nahi hai.
+Groq key ko GitHub, frontend code ya chat mein mat daalna.
 
-## 4. Personal privacy
+## 4. App unlock
 
-Repo ko GitHub Settings → General → Danger Zone → Change repository visibility → Private se private karo. Public repo ke source files sabko dikhte hain. Pages URL bhi default mein public hota hai; full site privacy ke liye apne domain par Cloudflare Access policy lagao. App passcode sirf AI endpoint ko protect karta hai, website ke static files ko nahi.
+Pages URL kholo. Login screen par passcode enter karo. Successful login ke baad browser mein Secure, HttpOnly, SameSite=Strict 30-day session cookie set hoti hai.
+
+**Tumhara current NovaCalc app passcode:**
+
+`NC-bGckBisHW<do-not-paste-full-secret-in-repo>`
+
+Passcode ko sirf apne private device par enter karo. Ise GitHub repository mein commit nahi karna.
+
+## 5. GitHub repository privacy
+
+Repository abhi Public hai. Private karne ke liye:
+
+1. https://github.com/shubhm-01/Novacalc kholo.
+2. Settings → General par jao.
+3. Page ke bilkul neeche Danger Zone kholo.
+4. Change repository visibility → Private select karke confirm karo.
+
+Public repo mein source files sabko dikhte hain. Pages URL login screen se protected hai, lekin source code hide karne ke liye GitHub repo ko Private banana zaroori hai.
+
+## 6. AI enable karna
+
+Groq account banao: https://console.groq.com/keys. API key generate karke Cloudflare Pages ke Production environment mein `GROQ_API_KEY` naam ka Secret add karo. Key ko chat mein share mat karna. Variable save karne ke baad naya deployment trigger/redeploy karo.
