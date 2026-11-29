@@ -4,11 +4,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const appRoot = fileURLToPath(new URL('./ai-scientific-calculator/', import.meta.url));
 const { build } = await import(pathToFileURL(appRoot + '/node_modules/esbuild/lib/main.js').href);
-const solverSource = await readFile(appRoot + '/src/lib/solver.ts', 'utf8');
-const calculateIndex = solverSource.indexOf('function calculateEquation');
-const solveIndex = solverSource.indexOf('export function solveParsedMath');
-console.log('SOLVER_FUNCTION_BOUNDARIES', { calculateIndex, solveIndex, hasCalculate: calculateIndex >= 0 });
-console.log('SOLVER_FUNCTION_EXCERPT', solverSource.slice(Math.max(0, calculateIndex - 160), Math.min(solverSource.length, solveIndex + 260)).replace(/\\n/g, '\\n'));
 const bundledSolver = '/tmp/novacalc-solver-verification.mjs';
 await build({
   entryPoints: [appRoot + '/src/lib/solver.ts'],
@@ -18,7 +13,7 @@ await build({
   outfile: bundledSolver,
   logLevel: 'silent'
 });
-const { solveParsedMath, calculateExpression } = await import(pathToFileURL(bundledSolver).href);
+const { solveParsedMath, calculateExpression, parseFreeFallQuestion } = await import(pathToFileURL(bundledSolver).href);
 const equationResult = solveParsedMath({
   intent: 'solve', expression: null, equationLeft: 'x + 2*y', equationRight: '3',
   variable: 'y', knownValues: { x: 5 }, explanation: 'Given x=5, solve for y.', clarificationQuestion: null
@@ -33,6 +28,21 @@ assert.match(quadratic.answer, /2/);
 assert.match(quadratic.answer, /3/);
 const logValue = Number(calculateExpression('log10(5)').answer);
 assert.ok(Math.abs(logValue - Math.log10(5)) < 1e-10);
+
+const freeFallPrompt = 'An object of 5 kg is dropped from a height of 5 m. Find work done by gravity and kinetic energy after 3 seconds.';
+const freeFall = parseFreeFallQuestion(freeFallPrompt);
+assert.ok(freeFall, 'free-fall problem should be recognised locally');
+assert.equal(freeFall.physics.massKg, 5);
+assert.equal(freeFall.physics.heightM, 5);
+assert.equal(freeFall.physics.timeSeconds, 3);
+const freeFallResult = solveParsedMath(freeFall);
+assert.match(freeFallResult.answer, /245 J/);
+assert.match(freeFallResult.answer, /2160\.9 J/);
+assert.match(freeFallResult.answer, /already reached the ground/);
+const bothFollowUp = parseFreeFallQuestion('Both', [freeFallPrompt]);
+assert.ok(bothFollowUp, '"Both" should reuse the prior free-fall question');
+assert.match(solveParsedMath(bothFollowUp).answer, /Work done by gravity/);
+
 const manifest = JSON.parse(await readFile(appRoot + '/public/manifest.webmanifest', 'utf8'));
 assert.equal(manifest.id, '/');
 assert.equal(manifest.start_url, '/');
@@ -50,10 +60,18 @@ assert.match(sw, /addEventListener\(['"]fetch['"]/);
 assert.match(sw, /novacalc-shell-v2/);
 await readFile(appRoot + '/public/offline.html');
 const appSource = await readFile(appRoot + '/src/App.tsx', 'utf8');
-assert.match(appSource, /const submittedQuestion = question\.trim\(\);/);
+assert.match(appSource, /const AI_CHAT_KEY = 'novacalc-ai-chat-v1'/);
+assert.match(appSource, /chatMessages\.map\(\(message\)/);
+assert.match(appSource, /conversation: conversationSnapshot/);
 assert.match(appSource, /setQuestion\(''\);/);
-assert.match(appSource, /<p>\{lastAskedQuestion\}<\/p>/);
+assert.match(appSource, /parseFreeFallQuestion\(submittedQuestion, previousUserQuestions\)/);
+const cssSource = await readFile(appRoot + '/src/styles.css', 'utf8');
+assert.match(cssSource, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+assert.match(cssSource, /aspect-ratio: 1/);
+assert.match(cssSource, /background: radial-gradient\(circle at 34% 22%/);
 const workerSource = await readFile(appRoot + '/worker/index.ts', 'utf8');
 assert.match(workerSource, /type: 'json_schema'/);
 assert.match(workerSource, /parsed\.knownValues = knownValues/);
+assert.match(workerSource, /body\.conversation/);
+assert.match(workerSource, /\.\.\.conversation/);
 console.log('NovaCalc verification passed: equation, quadratic, log10, input reset, strict AI schema and PWA assets.');
