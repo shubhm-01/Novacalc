@@ -2,11 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 bash ./restore-source.sh
-# Pages Functions must be at the Pages project root. These adapters delegate
-# /api routes to the same validated Worker handler included in the source bundle.
-rm -rf ./functions ./worker
-cp -R ./ai-scientific-calculator/functions ./functions
+
+# Keep the repository's root Pages middleware and API adapters.
+# Copy only the shared Worker module from the restored source archive.
+rm -rf ./worker
 cp -R ./ai-scientific-calculator/worker ./worker
+
 cd ./ai-scientific-calculator
 npm install --no-audit --no-fund
 npm run build
