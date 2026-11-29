@@ -1,0 +1,30 @@
+name: NovaCalc verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Restore and patch app source
+        run: |
+          bash ./restore-source.sh
+          node ./patch-source.mjs
+      - name: Install app dependencies
+        working-directory: ai-scientific-calculator
+        run: npm install --no-audit --no-fund
+      - name: Run NovaCalc regression checks
+        run: node ./verify-solver.mjs
+      - name: Type-check and production-build
+        working-directory: ai-scientific-calculator
+        run: npm run build
